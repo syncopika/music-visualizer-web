@@ -87,7 +87,7 @@ export class Waves extends VisualizerBase {
       box.receiveShadow = true;
       box.castShadow = true;
       return box;
-    }
+    };
     
     let currZ = 0;
     
