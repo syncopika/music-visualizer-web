@@ -32,6 +32,7 @@ export class Peaks extends VisualizerBase {
   scaleTo: number[];
   peaks: Peak[]; // array of indexes, each corresponding to a visualization cube that will be affected by the audio data
   grid: LineSegments | null;
+  isFrontView: boolean; // default view of the visualizer
   
   constructor(
     name: string, 
@@ -48,12 +49,14 @@ export class Peaks extends VisualizerBase {
     this.columns = columns || 20; // TODO: make this configurable?
     this.peaks = [];
     this.grid = null;
+    this.isFrontView = true;
     
     const params: Record<string, ConfigurableParameterRange | ConfigurableParameterToggle> = {
       'zSeparation': {value: -1.2, min: -10, max: -2, step: 1, doNotShow: true}, // TODO: not sure how to handle this one atm
       'xSeparation': {value: 3, min: 1, max: 10, step: 1, doNotShow: true},    // TODO: not sure how to handle this one atm
-      'speed': {value: 0.1, min: 0, max: 0.5, step: 0.01},
-      'yPos': {value: -2, min: -10, max: 10, step: 1},
+      'toggleCubes':  {isOn: true, parameterName: 'toggle cubes'},
+      'toggleGrid': {isOn: true, parameterName: 'toggle grid'},
+      'toggleView': {isOn: false, parameterName: 'change view'},
     };
     
     Object.keys(params).forEach(p => this.configurableParams[p] = params[p]);
@@ -77,7 +80,6 @@ export class Peaks extends VisualizerBase {
     const params = this.configurableParams;
     const xSeparation = params.xSeparation as ConfigurableParameterRange;
     const zSeparation = params.zSeparation as ConfigurableParameterRange;
-    const yPos = params.yPos as ConfigurableParameterRange;
     
     const defaultColor = '#ffffdd';
     if(!this.sceneManager.selectedColor && this.sceneManager.htmlColorPicker){
@@ -148,7 +150,7 @@ export class Peaks extends VisualizerBase {
         
         // hacky but helpful to record initial y pos to use when determining next y position
         // @ts-expect-error: TS2339
-        newCube.intialYPos = 0;
+        newCube.initialYPos = 0;
         
         // again adding a new attribute to keep track of corresponding grid vertex
         // @ts-expect-error: TS2339
@@ -165,8 +167,6 @@ export class Peaks extends VisualizerBase {
     }
     
     this.scene.add(this.visualization);
-    
-    this.visualization.position.y += yPos.value;
     
     // then select the cubes to be affected by the audio data
     // do a random sampling of cubes
@@ -189,7 +189,7 @@ export class Peaks extends VisualizerBase {
     gridGeometry.setAttribute('position', new Float32BufferAttribute(gridVertices, 3));
     
     // connect the vertices
-    const gridIndices = [];
+    const gridIndices: number[] = [];
     for(let i = 0; i < visualizationSize; i++){
       const neighbors = getCubeNeighbors(i);
       const currGridVertexIdx = i;
@@ -204,28 +204,32 @@ export class Peaks extends VisualizerBase {
     const color = this.sceneManager.selectedColor ? this.sceneManager.selectedColor : defaultColor;
     const gridMat = new LineBasicMaterial({color, transparent: true, opacity: 0.7});
     this.grid = new LineSegments(gridGeometry, gridMat);
-    this.grid.position.y += yPos.value;
     
     this.scene.add(this.grid);
   }
   
   update(){
     const elapsedTime = this.clock.getElapsedTime();
-    
-    const bufferLength = this.audioManager.analyser.frequencyBinCount;
     const buffer = this.audioManager.buffer;
-    const numObjects = this.numObjects;
     
-    this.audioManager.analyser.getByteTimeDomainData(buffer);
+    this.audioManager.analyser.getByteFrequencyData(buffer);
     
     const scaleToIsEmpty = this.scaleTo.length === 0;
     const timeInterval = 0.15;
     const factor = 16;
     
     const params = this.configurableParams;
-    const zSeparation = params.zSeparation as ConfigurableParameterRange;
-    const speed = params.speed as ConfigurableParameterRange;
-    const yPos = params.yPos as ConfigurableParameterRange;
+    const toggleCubes = params.toggleCubes as ConfigurableParameterToggle;
+    const toggleGrid = params.toggleGrid as ConfigurableParameterToggle;
+    const toggleView = params.toggleView as ConfigurableParameterToggle;
+    
+    if(this.visualization){
+      this.visualization.children.forEach(c => c.visible = toggleCubes.isOn);
+    }
+    
+    if(this.grid){
+      this.grid.visible = toggleGrid.isOn;
+    }
     
     if(elapsedTime - this.lastTime >= timeInterval){
       this.lastTime = elapsedTime;
@@ -244,15 +248,6 @@ export class Peaks extends VisualizerBase {
       })
     }else{
       const lerpAmount = (elapsedTime - this.lastTime) / timeInterval;
-
-      const randomValToScaleTo = (cube: Mesh, value: number) => {
-        const currCubeYPos = cube.position.y;
-        // @ts-expect-error: TS2339
-        if(Math.abs(currCubeYPos - (value + cube.initialYPos)) < 0.2){
-          return currCubeYPos;
-        }
-        return value / 2;//(Math.random() * 2 + 2);
-      }
 
       this.peaks.forEach((peak, idx) => {
         const { cubeIdx, dataIdx, neighbors } = peak;
@@ -273,66 +268,79 @@ export class Peaks extends VisualizerBase {
         cube.position.lerpVectors(
           cube.position,
           // @ts-expect-error: TS2339
-          new Vector3(cube.position.x, valToScaleTo + cube.intialYPos, cube.position.z), 
+          new Vector3(cube.position.x, valToScaleTo + cube.initialYPos, cube.position.z), 
           lerpAmount,
         );
         
-        // update grid vertex
-        const gridVertexIdx = cube.gridVertexIdx; 
-        const gridGeometryPosition = this.grid.geometry.attributes.position;
-        gridGeometryPosition.setXYZ(gridVertexIdx, cube.position.x, valToScaleTo + cube.intialYPos, cube.position.z);
-        gridGeometryPosition.needsUpdate = true;
-        
-        neighbors.forEach((neighborIdx) => {
-          const neighborCube = this.visualization.children[neighborIdx];
-          neighborCube.position.lerpVectors(
-            neighborCube.position,
-            // @ts-expect-error: TS2339
-            new Vector3(
-              neighborCube.position.x, 
-              randomValToScaleTo(neighborCube, valToScaleTo) + neighborCube.intialYPos, 
-              neighborCube.position.z
-            ), 
-            lerpAmount,
-          );
-          
-          const gridVertexIdx = neighborCube.gridVertexIdx; 
+        // update grid vertices
+        // @ts-expect-error: TS2339
+        const gridVertexIdx = cube.gridVertexIdx;
+        if(this.grid){
           const gridGeometryPosition = this.grid.geometry.attributes.position;
-          gridGeometryPosition.setXYZ(
-            gridVertexIdx,
-            neighborCube.position.x, 
-            randomValToScaleTo(neighborCube, valToScaleTo) + neighborCube.intialYPos,
-            neighborCube.position.z
-          );
+          // @ts-expect-error: TS2339
+          gridGeometryPosition.setXYZ(gridVertexIdx, cube.position.x, valToScaleTo + cube.initialYPos, cube.position.z);
           gridGeometryPosition.needsUpdate = true;
-        });
+          
+          neighbors.forEach((neighborIdx) => {
+            const neighborCube = this.visualization.children[neighborIdx];
+            neighborCube.position.lerpVectors(
+              neighborCube.position,
+              new Vector3(
+                neighborCube.position.x,
+                // @ts-expect-error: TS2339
+                (valToScaleTo / 2) + neighborCube.initialYPos,
+                neighborCube.position.z
+              ), 
+              lerpAmount,
+            );
+            
+            // @ts-expect-error: TS2339
+            const gridVertexIdx = neighborCube.gridVertexIdx; 
+            if(this.grid){
+              const gridGeometryPosition = this.grid.geometry.attributes.position;
+              gridGeometryPosition.setXYZ(
+                gridVertexIdx,
+                neighborCube.position.x,
+                // @ts-expect-error: TS2339
+                (valToScaleTo / 2) + neighborCube.initialYPos,
+                neighborCube.position.z
+              );
+              gridGeometryPosition.needsUpdate = true;
+            }
+          });
+        }
         
       });
     }
     
-    /* move all cubes forward
-    const cubes = this.visualization.children;
-    cubes.forEach((cube, idx) => {
-      cube.position.z += speed.value;
-      
-      if(cube.position.z > this.camera.position.z + 20){
-        //cube.material.color = new Color('#000000');
-        if(idx === 0){
-          cube.position.z = rows[rows.length - 1].children[0].position.z + zSeparation.value; // all cubes in a row should have the same z position
-        }else{
-          cube.position.z = rows[idx - 1].children[0].position.z + zSeparation.value;
-        }
-      }
-    });*/
-    
     // update grid color as needed
-    if(this.sceneManager.selectedColor && this.grid.material.color !== this.sceneManager.selectedColor){
-      this.grid.material.color.set(this.sceneManager.selectedColor);
+    const mat = this.grid?.material as LineBasicMaterial;
+    if(this.sceneManager.selectedColor && this.grid && mat.color.getHexString() !== this.sceneManager.selectedColor){
+      mat.color.set(this.sceneManager.selectedColor);
     }
     
-    if(this.visualization.position.y !== yPos.value){
-      this.visualization.position.y = yPos.value;
-      this.grid.position.y = yPos.value;
+    if(toggleView.isOn && this.isFrontView && this.grid){
+      this.grid.rotateX(Math.PI / 2);
+      this.visualization.rotateX(Math.PI / 2);
+      
+      this.grid.position.z -= 40;
+      this.visualization.position.z -= 40;
+      
+      this.grid.position.y -= 26;
+      this.visualization.position.y -= 26;
+      
+      this.isFrontView = false;
+    }else if(!toggleView.isOn && !this.isFrontView && this.grid){
+      this.grid.rotateX(-Math.PI / 2);
+      this.visualization.rotateX(-Math.PI / 2);
+      
+      this.grid.position.z += 40;
+      this.visualization.position.z += 40;
+      
+      this.grid.position.y += 26;
+      this.visualization.position.y += 26;
+      
+      this.isFrontView = true;
     }
     
     this.doPostProcessing();
