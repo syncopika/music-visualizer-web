@@ -58,14 +58,7 @@ export class Waves extends VisualizerBase {
   
   init(){
     // clear the scene
-    this.scene.children.forEach(c => {
-      if(
-        !c.type.toLowerCase().includes('camera') && 
-        !c.type.toLowerCase().includes('light'))
-      {  
-        this.scene.remove(c);
-      }
-    });
+    this.cleanup();
     
     const numObjects = this.numObjects;
     
@@ -87,7 +80,7 @@ export class Waves extends VisualizerBase {
       box.receiveShadow = true;
       box.castShadow = true;
       return box;
-    }
+    };
     
     let currZ = 0;
     

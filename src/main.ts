@@ -27,6 +27,7 @@ import { Waves } from './visualizations/Waves';
 import { Lights } from './visualizations/Lights';
 import { Orbits } from './visualizations/Orbits';
 import { Ripples } from './visualizations/Ripples';
+import { Peaks } from './visualizations/Peaks';
 import { ImagePlane } from './visualizations/Image';
 
 // global variables
@@ -389,6 +390,10 @@ function switchVisualizer(evt: Event){
       break;
     case 'ripples':
       visualizer = new Ripples('ripples', sceneManager, audioManager, 50);
+      visualizer.init();
+      break;
+    case 'peaks':
+      visualizer = new Peaks('peaks', sceneManager, audioManager, 50);
       visualizer.init();
       break;
     case 'image':

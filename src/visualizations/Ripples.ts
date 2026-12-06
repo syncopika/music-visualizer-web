@@ -70,14 +70,7 @@ export class Ripples extends VisualizerBase {
   
   init(){
     // clear the scene
-    this.scene.children.forEach(c => {
-      if(
-        !c.type.toLowerCase().includes('camera') && 
-        !c.type.toLowerCase().includes('light'))
-      {
-        this.scene.remove(c);
-      }
-    });
+    this.cleanup();
     
     if(this.visualization.children){
       this.visualization = new Group();
