@@ -111,14 +111,7 @@ export class ImagePlane extends VisualizerBase {
   
   init(){
     // clear the scene
-    this.scene.children.forEach(c => {
-      if(
-        !c.type.toLowerCase().includes('camera') && 
-        !c.type.toLowerCase().includes('light'))
-      {  
-        this.scene.remove(c);
-      }
-    });
+    this.cleanup();
     
     // create plane mesh to hold image
     this.visualization.add(this.plane);

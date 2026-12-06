@@ -66,14 +66,7 @@ export class Peaks extends VisualizerBase {
   
   init(){
     // clear the scene
-    this.scene.children.forEach(c => {
-      if(
-        !c.type.toLowerCase().includes('camera') && 
-        !c.type.toLowerCase().includes('light'))
-      {  
-        this.scene.remove(c);
-      }
-    });
+    this.cleanup();
     
     const numObjects = this.numObjects;
     
@@ -168,7 +161,7 @@ export class Peaks extends VisualizerBase {
     
     this.scene.add(this.visualization);
     
-    // then select the cubes to be affected by the audio data
+    // then select the cubes to be affected by the frequency domain audio data
     // do a random sampling of cubes
     const bufferLength = this.audioManager.analyser.frequencyBinCount;
     const visualizationSize = this.visualization.children.length;

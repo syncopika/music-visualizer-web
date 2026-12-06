@@ -172,6 +172,19 @@ export class VisualizerBase {
   update(){
     // run the visualizer.
   }
+  
+  cleanup(){
+    // clear the scene
+    [...this.scene.children].forEach(c => {
+      if(
+        !c.type.toLowerCase().includes('camera') &&
+        !c.type.toLowerCase().includes('light'))
+      {
+        console.log('removing ' + c.type);
+        this.scene.remove(c);
+      }
+    });
+  }
 
   info(){
     // TODO: get some info about the scene

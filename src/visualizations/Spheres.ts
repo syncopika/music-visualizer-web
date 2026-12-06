@@ -26,14 +26,7 @@ export class Spheres extends VisualizerBase {
   
   init(){
     // clear the scene
-    this.scene.children.forEach(c => {
-      if(
-        !c.type.toLowerCase().includes('camera') && 
-        !c.type.toLowerCase().includes('light'))
-      {
-        this.scene.remove(c);
-      }
-    });
+    this.cleanup();
     
     const bufferLen = this.audioManager.analyser.frequencyBinCount;
     const numObjects = this.numObjects;
